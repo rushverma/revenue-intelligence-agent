@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
+from app.agent import ask
 from app.pipeline import FIELDS, build
 
 
@@ -56,6 +57,14 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(db.sql("select invoice_id, region, mrr_usd from accounts").fetchone(),
                          ("2", "NA", Decimal("178.20")))
 
+    def test_low_csat_threshold_and_revenue_tie(self):
+        # None of the export's top five has a known low score.
+        db = self.fixture([invoice("1", account_id="B", csat_score="3"),
+                           invoice("2", account_id="A", csat_score="2")])
+        answer = ask(db, "Top five accounts by net revenue")
+        self.assertEqual([(row[0], row[3]) for row in answer.rows],
+                         [("A", "low"), ("B", "above threshold")])
+
     def test_ties_and_missing_values(self):
         db = self.fixture([invoice("1"), invoice("2"), invoice("3", account_id="B", churned=""),
                            invoice("4", account_id="C", seats="0")])
@@ -94,6 +103,23 @@ class ExportTests(unittest.TestCase):
     def setUpClass(cls):
         cls.db = build()
         cls.addClassCleanup(cls.db.close)
+
+        # Compute outside the expected failure so SQL errors still fail the suite.
+        cls.recurring, cls.conflicts = cls.db.sql("""
+            SELECT count(*), count(*) FILTER (signup_dates > 1)
+            FROM (
+                SELECT account_id, count(DISTINCT signup_date) AS signup_dates
+                FROM invoices GROUP BY account_id HAVING count(*) > 1
+            )
+        """).fetchone()
+
+    def test_signup_date_profile_matches_export(self):
+        self.assertEqual((self.recurring, self.conflicts), (977, 976))
+
+    @unittest.expectedFailure
+    def test_one_signup_date_per_account(self):
+        """Source limitation: 976 of 977 recurring account IDs have conflicting signup dates."""
+        self.assertEqual(self.conflicts, 0)
 
     def test_reconciliation(self):
         self.assertEqual(self.db.sql("from audit").fetchone(), (5125, 82, 27))

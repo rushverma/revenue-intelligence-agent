@@ -10,28 +10,46 @@ class QuestionTests(unittest.TestCase):
         cls.db = build()
         cls.addClassCleanup(cls.db.close)
 
-    def test_stakeholder_answers_and_sql_replay(self):
-        expected = [
-            ("32,655,352.37", "1,931,282.80", "30,724,069.57"),
-            ("APAC | 752 | 6,164.03",),
-            ("290 | 8,893,303.77",),
-            ("Enterprise | 170 | 778 | 21.85", "Starter | 353 | 1879 | 18.79"),
-            ("ACC-1420 | 1,208,092.75 | unknown | unknown", "ACC-5211 | 1,085,078.48"),
-            ("failed | 396", "pending | 498", "total | 894 | 28,983,255.81"),
-        ]
-        self.assertEqual(len(expected), len(QUESTIONS))
-        for question, values in zip(QUESTIONS, expected):
-            with self.subTest(question=question):
-                answer = ask(self.db, question)
-                for value in values:
-                    self.assertIn(value, str(answer))
-                self.assertIn(answer.sql, str(answer))
-                self.assertEqual(self.db.execute(answer.sql, answer.params).fetchall(), answer.rows)
+    def check_answer(self, question, *expected_rows):
+        answer = ask(self.db, question)
+        rendered = str(answer)
+        self.assertEqual(rendered.splitlines()[1:1 + len(answer.rows)], list(expected_rows))
+        self.assertIn(answer.sql, rendered)
+        self.assertIn(f"Parameters {answer.params}", rendered)
+        self.assertEqual(self.db.execute(answer.sql, answer.params).fetchall(), answer.rows)
+
+    def test_2024_paid_refunds_and_net(self):
+        self.check_answer(QUESTIONS[0], "32,655,352.37 | 1,931,282.80 | 30,724,069.57")
+
+    def test_leading_region_by_mrr(self):
+        self.check_answer(QUESTIONS[1], "APAC | 752 | 6,164.03")
+
+    def test_refund_count_and_amount(self):
+        self.check_answer(QUESTIONS[2], "290 | 8,893,303.77")
+
+    def test_enterprise_vs_starter_churn(self):
+        self.check_answer(QUESTIONS[3], "Enterprise | 170 | 778 | 21.85",
+                          "Starter | 353 | 1879 | 18.79")
+
+    def test_top_five_in_order_with_csat(self):
+        self.check_answer(
+            QUESTIONS[4],
+            "ACC-7509 | 1,210,592.75 | 4 | above threshold | True",
+            "ACC-1420 | 1,208,092.75 | unknown | unknown | True",
+            "ACC-9946 | 1,205,642.75 | 4 | above threshold | False",
+            "ACC-1196 | 1,107,352.84 | 3 | above threshold | True",
+            "ACC-5211 | 1,085,078.48 | 5 | above threshold | False",
+        )
+
+    def test_pending_and_failed_exposure(self):
+        self.check_answer(QUESTIONS[5], "failed | 396 | 13,157,652.28",
+                          "pending | 498 | 15,825,603.53", "total | 894 | 28,983,255.81")
 
     def test_paraphrases(self):
         alternatives = ["Show net revenue for 2024", "Region with highest avg MRR",
                         "How much did we refund?", "Compare Enterprise vs Starter churn",
                         "Top five accounts by net revenue", "Pending and failed invoice exposure"]
+        self.assertEqual(len(QUESTIONS), len(alternatives))
         for question, alternate in zip(QUESTIONS, alternatives):
             with self.subTest(question=alternate):
                 self.assertEqual(ask(self.db, alternate).rows, ask(self.db, question).rows)

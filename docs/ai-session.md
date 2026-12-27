@@ -70,3 +70,7 @@ Codex implemented the six stakeholder questions using fixed SELECT templates and
 ## Modularity review
 
 I asked Codex to centralize shared logic. The [module guide](architecture.md#where-to-change-a-rule) identifies where each rule lives. Comparing all six demo answers before and after the refactor showed unchanged figures. The revenue and refund queries now read the same financial components from the invoice view.
+
+## Evaluation
+
+Codex ran `python -m app` and `python -m unittest discover -s tests -v` in a fresh virtual environment with the pinned dependency. All six question checks passed, including SQL replay. A fixture covers the low-CSAT threshold absent from the top five. Of 25 tests, 24 passed and one exposed the expected signup-date conflict. The CLI rejected an attempted write with exit code 2.
