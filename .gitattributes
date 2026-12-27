@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Preserve the original export checksum used by the discovery script.
+/case-study/cloudnova_invoices.csv -text

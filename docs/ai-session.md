@@ -1,0 +1,58 @@
+# AI session record
+
+Curated summary of design work. No implementation or evaluation run has occurred.
+
+| Human direction | Codex response | Status |
+|---|---|---|
+| Keep the work within one hour and reduce reviewer effort. | Proposed a local CLI and a worked example in the README. | Design drafted |
+| Use one agent, one specification, explicit decision boundaries and independent verification. | Separated metric rules from agent instructions and added hand-calculated checks. | Design drafted |
+| Reuse lightweight engineering practices. | Proposed named checks and a single implementation of each metric. | Implementation pending |
+
+For each subsequent intervention, record the relevant prompt, proposed change, human decision, and actual verification outcome. Include failures and unresolved questions.
+
+## Discovery review
+
+The owner requested explicit gaps, inconsistencies and judgment calls before implementation. Codex profiled the original export using standard-library Python. A first comparison found 43 IDs with different status strings. Comparing normalized meanings reduced that to 16 contradictions. The initial exclusion of all 43 was discarded.
+
+The review also compared both FX directions, date conventions and active-account definitions. Codex cross-checked 2024 paid revenue from three currency subtotals. See [results and reproduction steps](discovery.md). At discovery, D1–D7 were proposals. No application tests have run.
+
+## Duplicate resolution review
+
+**Human intervention · D1 approved for the demo.** Codex initially described removing exact copies before normalizing status. After reviewing [three invoice pairs](discovery.md#reconcile-the-invoice-count), I asked why we needed two deduplication steps when both kinds of repeats become identical after normalization.
+
+**What changed.** The [invoice contract](../specs/specification.md#clean-invoices) now makes one comparison after normalization explicit. The distinction between raw and equivalent duplicates remains useful for auditing. Preserve identifiers and unknown tokens so normalization cannot erase genuine differences.
+
+**Verification.** Codex compared all 19 fields after normalization in a separate discovery check. It produced the same 4,984 retained IDs as the original profiler. Reversing input order preserved the retained IDs and 16 quarantined IDs. This validates the proposed ordering on this export. Application tests are still pending.
+
+## FX review
+
+I asked how daily currency rates should affect historical revenue. The brief permits fixed rates, so I approved a separate rate file for the demo. The [FX contract](../specs/specification.md#fx-reference-contract) explains how to introduce dated rates later. The [invoice comparison](discovery.md#invoice-level-fx-check) keeps the unresolved source discrepancy visible.
+
+## Reporting cutoff review
+
+**Initial gap.** The first profile tested ambiguous date formats. It left open whether timezone conversion could move an invoice into a different reporting year.
+
+**Human intervention.** I asked Codex to check the risk across Eastern, Pacific and UTC systems. For example, treating a January 1 calendar date as midnight UTC would shift it to December 31 in both US zones.
+
+**What changed.** Codex checked all 10,250 [date fields](discovery.md#could-timezone-conversion-change-the-revenue-year). None carried a time or offset. The approved [D8 rule](../specs/specification.md#period-boundaries) preserves the supplied date and rejects unexpected timestamps. This keeps timestamp ingestion outside the demo while making the cutoff assumption testable.
+
+**Verification.** Codex ran the profiler with each host timezone below and compared the complete outputs byte for byte. All three matched. To repeat the check from the repository root, run this in Bash or Zsh.
+
+```sh
+(
+  set -e
+  results=$(mktemp -d)
+  for zone in UTC America/New_York America/Los_Angeles; do
+    TZ="$zone" python3 -X utf8 docs/profile_ledger.py case-study/cloudnova_invoices.csv > "$results/${zone##*/}"
+  done
+  cmp "$results/UTC" "$results/New_York"
+  cmp "$results/UTC" "$results/Los_Angeles"
+  echo "All three profiles match."
+)
+```
+
+**What remains open.** This checks the profiler on the supplied export. Only the source owners can confirm how timestamps became dates upstream. Finance still needs to confirm the closing timezone and whether invoice dates represent booked revenue.
+
+## Customer identity review
+
+I asked whether a generated customer ID or a composite key would resolve conflicting account names. After reviewing the ledger, I kept account-level reporting for D5 and reserved [customer mapping](architecture.md#customer-identity) for when source owners can validate the relationships.
