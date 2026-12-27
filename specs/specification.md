@@ -99,7 +99,7 @@ Validate thousands separators, optional currency symbols or suffixes and signed 
 
 ## Acceptance
 
-These are **expected results**, derived from the independent [profiling script](../docs/profile_ledger.py) under the approved demo rules. No application results have been observed. Reconcile 5,125 source rows to 4,984 retained invoices, 16 quarantined IDs and 3,803 account snapshots before comparing metrics.
+These are **expected results**, derived from the independent [profiling script](../docs/profile_ledger.py) under the approved demo rules. These expectations were recorded before implementation. Reconcile 5,125 source rows to 4,984 retained invoices, 16 quarantined IDs and 3,803 account snapshots before comparing metrics.
 
 | Stakeholder question | Expected answer for the supplied export |
 |---|---|

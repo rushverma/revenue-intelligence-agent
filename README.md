@@ -2,7 +2,20 @@
 
 CloudNova’s finance team wants to ask questions about revenue, subscriptions and churn in plain English. For each answer, the proposed command-line tool will show the SQL, the reporting period and any excluded records.
 
-**Track B · Specification approved · Implementation pending**
+**Track B · Pipeline verified · Question interface pending**
+
+## Run the pipeline checks
+
+From the repository root with Python 3.9+ on macOS or Linux, run the following commands. DuckDB is the only external dependency.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
+```
+
+The [tests](tests/test_pipeline.py) build the [in-memory ledger](app/pipeline.py) from small fixtures and the supplied CSV. They check the [reporting views](app/models.sql) against the independently profiled totals. The full export yields 4,984 retained invoices and 3,803 account snapshots.
 
 ## Reviewer guide
 

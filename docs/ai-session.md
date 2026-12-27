@@ -1,12 +1,12 @@
 # AI session record
 
-Curated summary of design work. No implementation or evaluation run has occurred.
+Curated record of design and implementation. The pipeline has been tested. End-to-end question evaluation is pending.
 
 | Human direction | Codex response | Status |
 |---|---|---|
 | Keep the work within one hour and reduce reviewer effort. | Proposed a local CLI and a worked example in the README. | Design drafted |
 | Use one agent, one specification, explicit decision boundaries and independent verification. | Separated metric rules from agent instructions and added hand-calculated checks. | Design drafted |
-| Reuse lightweight engineering practices. | Proposed named checks and a single implementation of each metric. | Implementation pending |
+| Reuse lightweight engineering practices. | Proposed named checks and a single implementation of each metric. | Pipeline tested |
 
 For each subsequent intervention, record the relevant prompt, proposed change, human decision, and actual verification outcome. Include failures and unresolved questions.
 
@@ -14,7 +14,7 @@ For each subsequent intervention, record the relevant prompt, proposed change, h
 
 The owner requested explicit gaps, inconsistencies and judgment calls before implementation. Codex profiled the original export using standard-library Python. A first comparison found 43 IDs with different status strings. Comparing normalized meanings reduced that to 16 contradictions. The initial exclusion of all 43 was discarded.
 
-The review also compared both FX directions, date conventions and active-account definitions. Codex cross-checked 2024 paid revenue from three currency subtotals. See [results and reproduction steps](discovery.md). At discovery, D1–D7 were proposals. No application tests have run.
+The review also compared both FX directions, date conventions and active-account definitions. Codex cross-checked 2024 paid revenue from three currency subtotals. See [results and reproduction steps](discovery.md). At discovery, D1–D7 were proposals. Application tests had yet to run.
 
 ## Duplicate resolution review
 
@@ -22,7 +22,7 @@ The review also compared both FX directions, date conventions and active-account
 
 **What changed.** The [invoice contract](../specs/specification.md#clean-invoices) now makes one comparison after normalization explicit. The distinction between raw and equivalent duplicates remains useful for auditing. Preserve identifiers and unknown tokens so normalization cannot erase genuine differences.
 
-**Verification.** Codex compared all 19 fields after normalization in a separate discovery check. It produced the same 4,984 retained IDs as the original profiler. Reversing input order preserved the retained IDs and 16 quarantined IDs. This validates the proposed ordering on this export. Application tests are still pending.
+**Verification.** Codex compared all 19 fields after normalization in a separate discovery check. It produced the same 4,984 retained IDs as the original profiler. Reversing input order preserved the retained IDs and 16 quarantined IDs. This validates the proposed ordering on this export. The subsequent pipeline checks are recorded below.
 
 ## FX review
 
@@ -56,3 +56,9 @@ I asked how daily currency rates should affect historical revenue. The brief per
 ## Customer identity review
 
 I asked whether a generated customer ID or a composite key would resolve conflicting account names. After reviewing the ledger, I kept account-level reporting for D5 and reserved [customer mapping](architecture.md#customer-identity) for when source owners can validate the relationships.
+
+## Pipeline verification
+
+After specification approval, Codex wrote small invoice fixtures, implemented normalization in Python and built the DuckDB views. The first fixture run lacked the rate file in the temporary test directory. Using the repository inputs fixed setup. Profiling then identified slow value-by-value loading. Bulk transfer preserved exact ledger totals.
+
+The [pipeline checks](../README.md#run-the-pipeline-checks) passed under UTC, America/New_York and America/Los_Angeles. A separate full-export reversal produced identical invoice, quarantine and snapshot results after excluding positional row references. The query interface was outside this phase.
