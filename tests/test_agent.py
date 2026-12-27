@@ -57,6 +57,26 @@ class QuestionTests(unittest.TestCase):
             with self.subTest(question=alternate):
                 self.assertEqual(ask(self.db, alternate).rows, ask(self.db, question).rows)
 
+    def test_finance_paraphrases(self):
+        for question, original in [
+            ("How much revenue did we recognize in 2024?", QUESTIONS[0]),
+            ("Which region has the highest average MRR per customer?", QUESTIONS[1]),
+            ("Compare churn between Starter and Enterprise", QUESTIONS[3]),
+            ("Starter versus Enterprise churn rate", QUESTIONS[3]),
+        ]:
+            with self.subTest(question=question):
+                self.assertEqual(ask(self.db, question).rows, ask(self.db, original).rows)
+
+    def test_partial_year_warning(self):
+        for metric in ("revenue", "refunds", "pending/failed exposure"):
+            with self.subTest(metric=metric):
+                for year, boundary in ((2021, "2021-01-19"), (2027, "2027-07-23")):
+                    answer = ask(self.db, f"{metric} in {year}")
+                    self.assertIn("Partial year", answer.context)
+                    self.assertIn(boundary, answer.context)
+                for suffix in ("", " in 2024", " in 1999"):
+                    self.assertNotIn("Partial year", ask(self.db, metric + suffix).context)
+
     def test_year_is_bound_and_respected(self):
         for metric in ("revenue", "refunds", "pending/failed exposure"):
             answer = ask(self.db, metric + " in 2024")
@@ -80,7 +100,8 @@ class QuestionTests(unittest.TestCase):
 
     def test_unsupported_questions_never_execute(self):
         for question in ("Forecast next quarter", "Revenue for APAC in 2024",
-                         "Revenue and churn", "Average MRR", "Enterprise vs Starter churn in 2024",
+                         "Revenue and churn", "Average MRR", "Starter vs Enterprise",
+                         "Compare churn between Starter and Pro", "Enterprise vs Starter churn in 2024",
                          "Revenue in 2024; DROP TABLE resolved", "Top 5 accounts by revenue in 2024",
                          "Revenue in 2023 and 2024", "Show revenue in EUR", ""):
             with self.subTest(question=question), self.assertRaises(Unsupported):

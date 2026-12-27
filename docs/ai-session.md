@@ -8,7 +8,7 @@ Curated record of design and implementation. The pipeline and question interface
 | Use one agent, one specification, explicit decision boundaries and independent verification. | Separated metric rules from agent instructions and added hand-calculated checks. | Design drafted |
 | Reuse lightweight engineering practices. | Proposed named checks and a single implementation of each metric. | Pipeline tested |
 
-For each subsequent intervention, record the relevant prompt, proposed change, human decision, and actual verification outcome. Include failures and unresolved questions.
+The excerpts below quote the project owner’s prompts. The accompanying notes summarize decisions and checks.
 
 ## Discovery review
 
@@ -18,6 +18,8 @@ The review also compared both FX directions, date conventions and active-account
 
 ## Duplicate resolution review
 
+> Once you normalize it, that essentially becomes an equivalent duplicate.
+
 **Human intervention · D1 approved for the demo.** Codex initially described removing exact copies before normalizing status. After reviewing [three invoice pairs](discovery.md#reconcile-the-invoice-count), I asked why we needed two deduplication steps when both kinds of repeats become identical after normalization.
 
 **What changed.** The [invoice contract](../specs/specification.md#clean-invoices) now makes one comparison after normalization explicit. The distinction between raw and equivalent duplicates remains useful for auditing. Preserve identifiers and unknown tokens so normalization cannot erase genuine differences.
@@ -25,6 +27,8 @@ The review also compared both FX directions, date conventions and active-account
 **Verification.** Codex compared all 19 fields after normalization in a separate discovery check. It produced the same 4,984 retained IDs as the original profiler. Reversing input order preserved the retained IDs and 16 quarantined IDs. This validates the proposed ordering on this export. The subsequent pipeline checks are recorded below.
 
 ## FX review
+
+> we should have a conversion rate files per day for each currency at the usd rate?
 
 I asked how daily currency rates should affect historical revenue. The brief permits fixed rates, so I approved a separate rate file for the demo. The [FX contract](../specs/specification.md#fx-reference-contract) explains how to introduce dated rates later. The [invoice comparison](discovery.md#invoice-level-fx-check) keeps the unresolved source discrepancy visible.
 
@@ -73,4 +77,8 @@ I asked Codex to centralize shared logic. The [module guide](architecture.md#whe
 
 ## Evaluation
 
-Codex ran `python -m app` and `python -m unittest discover -s tests -v` in a fresh virtual environment with the pinned dependency. All six question checks passed, including SQL replay. A fixture covers the low-CSAT threshold absent from the top five. Of 25 tests, 24 passed and one exposed the expected signup-date conflict. The CLI rejected an attempted write with exit code 2.
+Codex ran `python -m app` and `python -m unittest discover -s tests -v` in a fresh virtual environment with the pinned dependency. All six question checks passed, including SQL replay. A fixture covers the low-CSAT threshold absent from the top five. The CLI rejected an attempted write with exit code 2.
+
+The initial evaluation ran 25 tests. A single-SELECT guardrail check brought the suite to 26. During final review, Codex added two regression tests for stakeholder paraphrases and partial calendar years. Reversing the plan order now gives the same churn comparison. The 2027 revenue answer warns that the ledger ends on July 23.
+
+**Latest run — 28 tests, 27 passes and one expected failure.** The expected failure concerns conflicting signup dates. A separate passing check verifies the conflict count.

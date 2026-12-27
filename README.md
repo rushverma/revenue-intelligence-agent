@@ -36,7 +36,7 @@ python -m app "Which region has the highest average MRR per account?"
 python -m unittest discover -s tests -v
 ```
 
-**Expected result — 25 passes and one expected failure.** Of 977 recurring account IDs, 976 have conflicting signup dates. The stable-date assumption fails by design. A separate [regression test](tests/test_pipeline.py) verifies the observed counts. Treat monthly recurring revenue (MRR) and churn as [account-level estimates](docs/discovery.md#test-the-account-assumption).
+**Expected result — 27 passes and one expected failure.** Of 977 recurring account IDs, 976 have conflicting signup dates. The stable-date assumption fails by design. A separate [regression test](tests/test_pipeline.py) verifies the observed counts. Treat monthly recurring revenue (MRR) and churn as [account-level estimates](docs/discovery.md#test-the-account-assumption).
 
 ## How I directed Codex
 
@@ -48,7 +48,7 @@ I also challenged how timezone conversion might shift January 1 revenue into Dec
 
 ## Scope and trade-offs
 
-The [local question matcher](app/agent.py) selects fixed [SQL templates](app/queries.py) and binds dates separately. This keeps calculations inspectable but limits phrasing. Revenue, refunds and pending/failed exposure accept a calendar year. Regional MRR, Enterprise versus Starter churn and top-five account rankings use the full export through July 23, 2027. Unsupported filters return a clarification with exit code 2.
+The [local question matcher](app/agent.py) selects fixed [SQL templates](app/queries.py) and binds dates separately. This keeps calculations inspectable but limits phrasing. Revenue, refunds and pending/failed exposure accept a calendar year. The CLI flags years that extend beyond the observed invoice dates. Regional MRR, Enterprise versus Starter churn and top-five account rankings use the full export through July 23, 2027. Unsupported filters return a clarification with exit code 2.
 
 ## Future Enhancements Beyond the 60-Minute Timebox
 

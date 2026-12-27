@@ -1,6 +1,7 @@
 """A bounded question grammar. Only program-owned SELECTs reach DuckDB."""
 import re
 from dataclasses import dataclass
+from datetime import date, timedelta
 
 from .common.numbers import display
 from .queries import statement
@@ -16,13 +17,16 @@ QUESTIONS = (
 
 # Full matches prevent an unsupported filter from silently disappearing.
 PATTERNS = {
-    "revenue": r"(?:total )?(?:paid |net )?(?:recogni[sz]ed )?revenue(?: in usd)?(?: for paid invoices)?",
+    "revenue": (r"(?:(?:total )?(?:paid |net )?(?:recogni[sz]ed )?revenue(?: in usd)?(?: for paid invoices)?"
+                r"|how much (?:net )?revenue did we recogni[sz]e(?: in usd)?)"),
     "refunds": r"(?:total )?(?:refunds?|refund amount)|how much (?:have we given back in refunds|did we refund)",
     "mrr": (r"(?:(?:which|what) region (?:has|had) (?:the )?|region with (?:the )?)?"
             r"(?:highest |top )(?:average |avg )(?:mrr|monthly recurring revenue)"
-            r"(?: per (?:active )?account)?(?: by region)?"),
-    "churn": (r"(?:churn(?: rate)? (?:among|for|between) enterprise(?: accounts)? "
-              r"(?:vs|versus|and) starter(?: accounts)?|enterprise (?:vs|versus) starter churn(?: rate)?)"),
+            r"(?: per (?:active )?(?:account|customer))?(?: by region)?"),
+    "churn": (r"(?:churn(?: rate)? (?:among|for|between) )?"
+              r"(?:enterprise(?: accounts)? (?:vs|versus|and) starter"
+              r"|starter(?: accounts)? (?:vs|versus|and) enterprise)"
+              r"(?: accounts)?(?: churn(?: rate)?)?"),
     "ranking": (r"top (?:5|five) accounts by (?:net )?revenue"
                 r"(?: and flag any with csat (?:≤|<=) ?2| with (?:low )?csat flags?)?"),
     "exposure": (r"(?:how many invoices are stuck in pending/failed and what is the exposed \$|"
@@ -54,6 +58,8 @@ def translate(question):
     if year:
         text = text[:year.start()]
     matches = [key for key, pattern in PATTERNS.items() if re.fullmatch(pattern, text)]
+    if matches == ["churn"] and "churn" not in text:
+        raise Unsupported("Do you want to compare Enterprise and Starter churn?")
     if matches == ["mrr"] and "region" not in text:
         raise Unsupported("Do you want the region with the highest average MRR?")
     if len(matches) != 1:
@@ -102,6 +108,14 @@ def context(db, key, params, rows):
     period = params[0][:4] if params else f"Full export through {cutoff}"
     notes = [f"{period}. {NOTES[key]}",
              f"Ledger-wide: {disputed} quarantined invoice IDs, {invalid} monetary errors, {undated} invalid dates."]
+    if params:
+        start, end = map(date.fromisoformat, params)
+        first, last = db.execute("SELECT min(invoice_date), max(invoice_date) FROM invoices").fetchone()
+        if first and first < end and last >= start:
+            year_end = end - timedelta(days=1)
+            if first > start or last < year_end:
+                notes.insert(0, f"Partial year: ledger coverage for {period} is limited to "
+                             f"{max(first, start)} through {min(last, year_end)}.")
     if key in ("mrr", "churn", "ranking"):
         names, stale, fallback, ties = db.execute("""
             SELECT count(*) FILTER (multiple_names), count(*) FILTER (stale),
