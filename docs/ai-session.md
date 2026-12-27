@@ -1,6 +1,6 @@
 # AI session record
 
-Curated record of design and implementation. The pipeline has been tested. End-to-end question evaluation is pending.
+Curated record of design and implementation. The pipeline and question interface have been tested against the supplied export.
 
 | Human direction | Codex response | Status |
 |---|---|---|
@@ -61,4 +61,12 @@ I asked whether a generated customer ID or a composite key would resolve conflic
 
 After specification approval, Codex wrote small invoice fixtures, implemented normalization in Python and built the DuckDB views. The first fixture run lacked the rate file in the temporary test directory. Using the repository inputs fixed setup. Profiling then identified slow value-by-value loading. Bulk transfer preserved exact ledger totals.
 
-The [pipeline checks](../README.md#run-the-pipeline-checks) passed under UTC, America/New_York and America/Los_Angeles. A separate full-export reversal produced identical invoice, quarantine and snapshot results after excluding positional row references. The query interface was outside this phase.
+The [pipeline checks](../README.md#run-the-demo) passed under UTC, America/New_York and America/Los_Angeles. A separate full-export reversal produced identical invoice, quarantine and snapshot results after excluding positional row references. The query interface was outside this phase.
+
+## Question interface
+
+Codex implemented the six stakeholder questions using fixed SELECT templates and bound calendar dates. During review, a generic request for average MRR could select the leading region even when the user did not request a regional comparison. The matcher now requires that intent explicitly. The [question tests](../tests/test_agent.py) check the answers, paraphrases, SQL replay and refusal of unsupported filters or write requests.
+
+## Modularity review
+
+I asked Codex to centralize shared logic. The [module guide](architecture.md#where-to-change-a-rule) identifies where each rule lives. Comparing all six demo answers before and after the refactor showed unchanged figures. The revenue and refund queries now read the same financial components from the invoice view.

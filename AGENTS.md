@@ -16,6 +16,10 @@ Include an example only if it helps a reviewer understand a consequential decisi
 
 For example, [invoice INV-103655](docs/discovery.md#reconcile-the-invoice-count) appears as both paid and pending. Counting the paid row would add USD 24,750 to revenue without evidence that payment cleared. This explains why D1 quarantines both rows.
 
+## Code organization
+
+Keep one implementation of each application rule. Reuse helpers in `app/common/` for CSV validation, numeric parsing, formatting and calendar handling. Keep invoice mappings in `normalize.py`, financial definitions in `models.sql` and reporting templates in `queries.py`. Test shared rules directly. Keep discovery calculations independent so they can catch production mistakes.
+
 ## Decision authority
 
 Use one Codex session. Work sequentially. Read [the specification](specs/specification.md) before editing code. It is the sole project contract for metrics, scope and acceptance checks.

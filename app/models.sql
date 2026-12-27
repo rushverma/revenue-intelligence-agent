@@ -15,11 +15,15 @@ WITH checked AS (
     SELECT *, CASE WHEN money_error IS NULL
                    THEN (amount_local * usd_rate)::DECIMAL(22,4) END AS amount_usd
     FROM checked
+), components AS (
+    SELECT *, CASE WHEN status = 'paid' THEN amount_usd END AS paid_usd,
+              CASE WHEN status = 'refunded' THEN -amount_usd END AS refund_usd
+    FROM converted
 )
-SELECT *, CASE WHEN money_error IS NOT NULL THEN NULL
-               WHEN status IN ('paid', 'refunded') THEN amount_usd
-               ELSE 0 END::DECIMAL(22,4) AS net_usd
-FROM converted;
+SELECT *, CASE WHEN money_error IS NULL THEN
+           (coalesce(paid_usd, 0) - coalesce(refund_usd, 0))::DECIMAL(22,4)
+       END AS net_usd
+FROM components;
 
 -- Rank all eligible invoices before looking at churn or payment.
 CREATE VIEW latest AS

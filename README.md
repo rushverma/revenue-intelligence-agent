@@ -1,10 +1,10 @@
 # Revenue Intelligence Agent
 
-CloudNova’s finance team wants to ask questions about revenue, subscriptions and churn in plain English. For each answer, the proposed command-line tool will show the SQL, the reporting period and any excluded records.
+CloudNova’s finance team wants to ask questions about revenue, subscriptions and churn in plain English. The offline CLI answers six types of questions and shows the executed SQL, bound values, reporting period and data-quality warnings.
 
-**Track B · Pipeline verified · Question interface pending**
+**Track B · Python and DuckDB · No API key required**
 
-## Run the pipeline checks
+## Run the demo
 
 From the repository root with Python 3.9+ on macOS or Linux, run the following commands. DuckDB is the only external dependency.
 
@@ -12,10 +12,20 @@ From the repository root with Python 3.9+ on macOS or Linux, run the following c
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
+python -m app
+```
+
+The demo runs all six stakeholder questions. To ask one question or run the checks, use the same environment.
+
+```sh
+python -m app "What was our net revenue in 2024?"
+python -m app "Which region has the highest average MRR per account?"
 python -m unittest discover -s tests -v
 ```
 
-The [tests](tests/test_pipeline.py) build the [in-memory ledger](app/pipeline.py) from small fixtures and the supplied CSV. They check the [reporting views](app/models.sql) against the independently profiled totals. The full export yields 4,984 retained invoices and 3,803 account snapshots.
+The [question matcher](app/agent.py) supports revenue, refunds, pending and failed exposure, the leading region by average MRR, Enterprise versus Starter churn and the top five accounts by revenue. Add one calendar year to revenue, refunds or exposure. Account questions use the full snapshot. Unsupported wording or filters prompt clarification and exit with code 2.
+
+The [question tests](tests/test_agent.py) replay the displayed SQL with its parameters on the same in-memory database. The [pipeline tests](tests/test_pipeline.py) build the [in-memory ledger](app/pipeline.py) from small fixtures and the supplied CSV. They check the [reporting views](app/models.sql) against the independently profiled totals. The full export yields 4,984 retained invoices and 3,803 account snapshots.
 
 ## Reviewer guide
 
@@ -26,7 +36,7 @@ For a quick overview, stay in this README for the [key findings](#what-the-data-
 | What did CloudNova ask for? | [Original case study](#original-case-study) links to the assignment, business rules and source invoices. |
 | Which findings can I reproduce? | [Discovery report](docs/discovery.md) reconciles the invoice counts, measures uncertainty and shows how to rerun the profile. |
 | How should each metric work? | [Specification](specs/specification.md) defines the rules and acceptance checks. Its [decision log](specs/specification.md#decision-log) explains choices and trade-offs. |
-| How does a question become an answer? | [Architecture diagram](docs/architecture.md) traces the proposed path from the ledger and a user question to a SQL result. |
+| How does a question become an answer? | [Architecture diagram](docs/architecture.md) traces the path from the ledger and a user question to a SQL result. |
 | What can the AI decide on its own? | [Agent instructions](AGENTS.md) define responsibilities, when to ask for human judgment and what to verify. |
 | Where did human review change the design? | [AI session record](docs/ai-session.md) documents interventions, the resulting changes and the evidence behind them. |
 
@@ -82,7 +92,7 @@ Three findings affect how finance should read the results.
 - **One implementation agent.** Codex works sequentially from the same brief. The [session record](docs/ai-session.md) tracks decisions and work completed.
 - **One authoritative specification.** The [metric definitions and checks](specs/specification.md) govern implementation and tests.
 - **Explicit decision boundaries.** The human owner decides business meaning and scope. [Agent instructions](AGENTS.md) define when Codex must stop for clarification.
-- **Independently verifiable results.** Reviewers should be able to rerun the displayed query and compare it with a hand-calculated fixture. The two checks catch different mistakes.
+- **Independently verifiable results.** Reviewers can rerun the displayed query and compare it with a hand-calculated fixture. The two checks catch different mistakes.
 
 ## Design and trade-offs
 

@@ -1,13 +1,13 @@
 """Build a fresh, in-memory DuckDB ledger. No source records leave the process."""
-import csv
 import json
-import re
 from collections import defaultdict
-from datetime import datetime
-from decimal import Decimal
 from pathlib import Path
 
 import duckdb
+
+from .common.numbers import SYMBOLS, small_decimal
+from .common.records import records
+from .normalize import normalize
 
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER = ROOT / "case-study/cloudnova_invoices.csv"
@@ -17,87 +17,22 @@ billing_cycle seats currency amount discount_pct status payment_method signup_da
 invoice_date churned csat_score support_tickets""".split()
 
 
-def labels(groups):
-    return {token.casefold(): value for value, names in groups.items()
-            for token in [str(value), *names]}
-
-
-LABELS = {
-    "plan": labels({"Starter": ["start", "tier 1"], "Pro": ["professional", "tier 2"],
-                    "Enterprise": ["ent", "tier 3"]}),
-    "status": labels({"paid": ["complete", "completed", "success"],
-                      "pending": ["in_review", "awaiting"], "failed": ["declined", "error"],
-                      "refunded": ["refund", "charged_back"], "void": ["cancelled", "canceled"]}),
-    "billing_cycle": labels({"monthly": [], "annual": ["annually", "yearly"]}),
-    "payment_method": labels({"credit_card": ["credit card"], "ach": [],
-                              "wire": ["wire transfer"], "invoice": []}),
-    "churned": labels({True: ["yes", "y", "1"], False: ["no", "n", "0"]}),
-    "region": labels({v: [] for v in ("NA", "APAC", "EMEA", "LATAM")}),
-    "currency": labels({v: [] for v in ("USD", "EUR", "GBP")}),
-}
-MONEY = re.compile(r"([$€£]?)(-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)(?:\s+([A-Z]{3}))?")
-SYMBOLS = {"$": "USD", "€": "EUR", "£": "GBP"}
-
-
-def records(path, fields):
-    with Path(path).open(encoding="utf-8-sig", newline="") as stream:
-        reader = csv.DictReader(stream, strict=True)
-        if sorted(reader.fieldnames or []) != sorted(fields):
-            raise ValueError(f"{path.name}: expected columns {', '.join(fields)}")
-        for number, row in enumerate(reader, 1):
-            if None in row or None in row.values():
-                raise ValueError(f"{path.name}: malformed record {number}")
-            yield number, row
-
-
-def calendar(raw):
-    for fmt in ("%Y-%m-%d", "%Y/%m/%d", "%b %d %Y", "%m/%d/%Y", "%d-%m-%Y"):
-        try:
-            value = datetime.strptime(raw.strip(), fmt).date()
-        except ValueError:
-            continue
-        ambiguous = fmt in ("%m/%d/%Y", "%d-%m-%Y") and value.day <= 12 and value.day != value.month
-        return value, ambiguous
-    return None, False
-
-
-def normalize(row):
-    values = {k: mapping.get(row[k].strip().casefold()) for k, mapping in LABELS.items()}
-    for key, lower, upper in (("seats", 1, 2147483647), ("csat_score", 1, 5)):
-        token = row[key].strip()
-        number = int(token) if re.fullmatch(r"\d{1,10}", token) else None
-        values[key] = number if number is not None and lower <= number <= upper else None
-    pct = row["discount_pct"].strip()
-    values["discount_pct"] = (Decimal(pct) if re.fullmatch(r"\d{1,3}(?:\.\d{1,2})?", pct)
-                              and Decimal(pct) <= 100 else None)
-    values["amount"] = None
-    match = MONEY.fullmatch(row["amount"].strip().upper())
-    if match:
-        symbol, number, suffix = match.groups()
-        value = Decimal(number.replace(",", ""))
-        if (abs(value) < 10**16 and (not symbol or SYMBOLS[symbol] == values["currency"])
-                and (not suffix or suffix == values["currency"])):
-            values["amount"] = value
-    for key in ("invoice", "signup"):
-        values[key + "_date"], values[key + "_ambiguous"] = calendar(row[key + "_date"])
-    return values
-
-
 def load_rates(db, path):
     rates = {}
     for _, row in records(path, ["currency", "usd_rate"]):
-        key, value = row["currency"], row["usd_rate"]
-        if (key in rates or key not in SYMBOLS.values() or
-                not re.fullmatch(r"\d{1,3}(?:\.\d{1,2})?", value) or Decimal(value) <= 0):
+        key = row["currency"].strip().upper()
+        value = small_decimal(row["usd_rate"])
+        if key in rates or key not in SYMBOLS.values() or value is None or value <= 0:
             raise ValueError("Expected unique currency keys and positive two-decimal rates")
-        rates[key] = Decimal(value)
+        rates[key] = value
     if rates.get("USD") != 1:
         raise ValueError("USD rate must equal 1")
     db.execute("CREATE TABLE fx(currency VARCHAR PRIMARY KEY, usd_rate DECIMAL(5,2))")
     db.executemany("INSERT INTO fx VALUES (?, ?)", list(rates.items()))
 
 
-def load_invoices(db, path):
+def resolve_invoices(path):
+    """Normalize all 19 fields before choosing a single version per invoice."""
     # Keep invalid tokens distinct in comparisons. Source-only fields never enter DuckDB
     # except the account name, used internally to detect identity conflicts.
     variants = defaultdict(dict)
@@ -121,8 +56,6 @@ def load_invoices(db, path):
         raise ValueError("Empty invoice ledger")
     exact = count - len(rejected) - len(raw_keys)
     equivalent = len(raw_keys) - sum(map(len, variants.values()))
-    db.execute("CREATE TABLE audit AS SELECT ? AS raw_rows, ? AS exact_repeats, ? AS equivalent_repeats",
-               [count, exact, equivalent])
     clean = []
     for invoice, versions in variants.items():
         for v, refs, account, name in versions.values():
@@ -134,6 +67,13 @@ def load_invoices(db, path):
                           v["invoice_ambiguous"], v["signup_ambiguous"], v["status"], v["currency"],
                           v["amount"], v["plan"], v["billing_cycle"], v["seats"], v["discount_pct"],
                           v["region"], v["churned"], v["csat_score"], v["payment_method"]))
+    return clean, rejected, (count, exact, equivalent)
+
+
+def load_invoices(db, path):
+    clean, rejected, stats = resolve_invoices(path)
+    db.execute("CREATE TABLE audit AS SELECT ? AS raw_rows, ? AS exact_repeats, ? AS equivalent_repeats",
+               stats)
     db.execute("""CREATE TABLE resolved(
         invoice_id VARCHAR PRIMARY KEY, account_id VARCHAR, account_name VARCHAR, source_rows INTEGER[],
         invoice_date DATE, signup_date DATE, invoice_ambiguous BOOLEAN, signup_ambiguous BOOLEAN,

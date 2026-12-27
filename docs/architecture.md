@@ -20,6 +20,19 @@ Raw rows, clean invoices and reporting views are logical layers in one local dat
 
 For “paid revenue in 2024”, local rules select the paid revenue template and extract the year. The application binds the date range as values. SQL calculates the total. Unrecognized filters or conflicting intents trigger clarification before execution.
 
+## Where to change a rule
+
+| Responsibility | Implementation |
+|---|---|
+| CSV structure, numeric validation, rounding and date handling | [Shared functions](../app/common/) |
+| Invoice aliases and field normalization | [normalize.py](../app/normalize.py) |
+| Duplicate resolution, quarantine and loading | [pipeline.py](../app/pipeline.py) |
+| FX, signed revenue and account snapshots | [models.sql](../app/models.sql) |
+| Question matching and answer context | [agent.py](../app/agent.py) |
+| Approved SELECT templates and period binding | [queries.py](../app/queries.py) |
+
+The discovery profiler calculates reference results independently. Sharing the application’s calculations there would make the same mistake harder to detect.
+
 ## Scaling path
 
 Keep two stable interfaces for query templates. The invoice view exposes one row per resolved invoice for revenue. The account view exposes at most one row per account at the reporting cutoff for MRR and churn. A customer with twelve invoices contributes twelve transactions but only one observation to average MRR.
