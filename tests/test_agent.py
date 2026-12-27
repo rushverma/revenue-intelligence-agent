@@ -1,6 +1,9 @@
 import unittest
 
+import duckdb
+
 from app.agent import QUESTIONS, Unsupported, ask
+from app.queries import SQL, statement
 from app.pipeline import build
 
 
@@ -61,6 +64,19 @@ class QuestionTests(unittest.TestCase):
             self.assertEqual(answer.params, ("2024-01-01", "2025-01-01"))
             self.assertNotEqual(answer.rows, ask(self.db, metric + " in 2023").rows)
         self.assertIn("No matching financial data", str(ask(self.db, "Revenue for 1999")))
+
+    def test_templates_are_single_selects(self):
+        for metric in SQL:
+            for year in (None, 2024):
+                with self.subTest(metric=metric, year=year):
+                    if year and metric not in ("revenue", "refunds", "exposure"):
+                        with self.assertRaises(ValueError):
+                            statement(metric, year)
+                        continue
+                    sql, params = statement(metric, year)
+                    parsed = self.db.extract_statements(sql)
+                    self.assertEqual([s.type for s in parsed], [duckdb.StatementType.SELECT])
+                    self.assertEqual(len(params), 2 if year else 0)
 
     def test_unsupported_questions_never_execute(self):
         for question in ("Forecast next quarter", "Revenue for APAC in 2024",

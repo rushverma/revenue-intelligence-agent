@@ -15,8 +15,9 @@ def main():
     try:
         with build() as db:
             for question in QUESTIONS if args.question is None else (args.question,):
+                answer = ask(db, question)
                 print(f"\n{question}")
-                print(ask(db, question))
+                print(answer)
     except Unsupported as error:
         parser.error(str(error))
     except (ValueError, OSError, csv.Error, duckdb.Error) as error:

@@ -23,7 +23,7 @@ python -m app "Which region has the highest average MRR per account?"
 python -m unittest discover -s tests -v
 ```
 
-**Expected test result — 24 passes and one expected failure.** The six stakeholder questions appear separately in the test output. The expected failure checks whether each account ID has a single signup date. [976 of 977 recurring IDs have conflicting dates](docs/discovery.md#test-the-account-assumption), so interpret account metrics as estimates. A separate test fails normally if those counts change.
+**Expected test result — 25 passes and one expected failure.** The six stakeholder questions appear separately in the test output. The expected failure checks whether each account ID has a single signup date. [976 of 977 recurring IDs have conflicting dates](docs/discovery.md#test-the-account-assumption), so interpret account metrics as estimates. A separate test fails normally if those counts change.
 
 The [question matcher](app/agent.py) supports revenue, refunds, pending and failed exposure, the leading region by average MRR, Enterprise versus Starter churn and the top five accounts by revenue. Add one calendar year to revenue, refunds or exposure. Account questions use the full snapshot. Unsupported wording or filters prompt clarification and exit with code 2.
 
@@ -35,7 +35,7 @@ Run the test command above from the repository root. Each row points to the impl
 |---|---|---|
 | Six stakeholder answers and SQL replay | [Question matcher](app/agent.py) and [SQL templates](app/queries.py) | Compare the [expected answers](specs/specification.md#acceptance) with the six named cases in [QuestionTests](tests/test_agent.py). Each checks displayed values and reruns the SQL with its bound parameters. |
 | Paraphrases and calendar filters | [Intent matching](app/agent.py) and [date boundaries](app/common/dates.py) | [QuestionTests](tests/test_agent.py) checks alternate wording, year binding and empty periods. |
-| Query guardrails | [Allowed templates](app/queries.py) | [test_unsupported_questions_never_execute](tests/test_agent.py) rejects mixed intents, unsupported filters and a write request before database execution. This control applies to the question interface. |
+| Production hardening | [Query guardrails](app/queries.py) | [Question tests](tests/test_agent.py) use DuckDB’s parser to verify a single SELECT per template. The matcher rejects mixed intents, unsupported filters and write requests before executing a question. Only validated date values are bound as parameters. |
 | Invoice reconciliation and financial accuracy | [Pipeline](app/pipeline.py) and [reporting views](app/models.sql) | [PipelineTests and ExportTests](tests/test_pipeline.py) compare hand-calculated fixtures and [profiled totals](docs/discovery.md#reconcile-the-invoice-count), including 4,984 invoices and 3,803 snapshots. |
 | Customer ranking and missing scores | [Ranking query](app/queries.py) | [Top-five check](tests/test_agent.py) verifies order and unknown CSAT. [Threshold fixture](tests/test_pipeline.py) tests a score of 2 and a revenue tie. |
 | Input quality | [Shared functions](app/common/) | [SharedRulesTests](tests/test_common.py) checks CSV structure, calendar dates, currency markers and rounding. |
