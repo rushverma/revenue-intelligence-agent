@@ -61,6 +61,7 @@ For the 60-minute brief, I prioritized financial correctness, reproducible resul
 | Next | Apply historical rates by effective date | Reproduce conversions using the rate in force when each invoice was booked. |
 | Next | Evaluate an LLM for intent classification against the same SQL templates | Support more phrasings while retaining query controls. |
 | As volume grows | Benchmark incremental refreshes and partitioned storage | Reduce repeat processing when full reloads become slow. |
+| As adoption grows | Evaluate S3 and Glue with Athena or Redshift based on query volume and cost. Include IAM access controls and monitoring. | Give more teams access to approved data and track query performance and spend. |
 
 ## Reviewer guide
 

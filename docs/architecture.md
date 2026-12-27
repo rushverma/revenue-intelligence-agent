@@ -1,24 +1,50 @@
-# Local architecture design
+# How a question becomes an answer
 
-[Architecture decisions A1–A3](../specs/specification.md#architecture-decisions) explain the database, reporting views and query controls.
+Each CLI run builds a fresh in-memory DuckDB database. Python reads the original CSVs and resolves duplicates before loading the tables. The raw files stay unchanged.
 
 ~~~mermaid
-flowchart LR
-  A[Invoice CSV] --> B[Raw rows]
-  B --> C[Clean invoices]
-  C --> D[Invoice and account views]
-  Q[Question] --> I[Offline intent matching]
-  I --> V{Valid metric and filters?}
-  V -->|Yes| S[Parameterized SQL]
-  V -->|No| F[Clarify or decline]
-  S --> E[Read-only DuckDB query]
-  D --> E
-  E --> R[Answer, SQL and exclusions]
+flowchart TB
+    subgraph ingest["Python · Read and validate"]
+        ledger["Invoice CSV"] --> clean["Validate fields and normalize values"]
+        clean --> resolve["Resolve duplicates by invoice ID"]
+        rates["FX rates CSV"] --> check["Validate rates"]
+    end
+
+    subgraph store["DuckDB · In memory"]
+        resolve --> resolved[("resolved")]
+        resolve --> quarantine[("quarantine")]
+        resolve --> audit[("audit")]
+        check --> fx[("fx")]
+        resolved --> invoices["invoices view · USD amounts"]
+        fx --> invoices
+        resolved --> accounts["accounts view · Latest snapshot"]
+        quarantine -.->|Newer disputes| accounts
+    end
+
+    subgraph query["Offline question interface"]
+        question["Question"] --> match{"Supported intent and filters?"}
+        match -->|No| stop["Ask for clarification"]
+        match -->|Yes| bind["Select template and bind values"]
+    end
+
+    bind --> run["Execute SELECT in DuckDB"]
+    invoices --> run
+    accounts --> run
+    run --> answer["CLI result · Period, SQL, parameters and warnings"]
+    quarantine -.->|Excluded IDs| answer
+
+    classDef view fill:#e6f4f1,stroke:#237664,color:#123d34
+    classDef warning fill:#fff3da,stroke:#aa711d,color:#513405
+    class invoices,accounts view
+    class quarantine,stop warning
 ~~~
 
-Raw rows, clean invoices and reporting views are logical layers in one local database. Invoice totals and account comparisons use different views so repeated invoices cannot give an account extra weight.
+The solid arrows show processing and query inputs. Dotted arrows show how excluded records inform warnings. The `audit` table stores reconciliation counts for verification.
 
-For “paid revenue in 2024”, local rules select the paid revenue template and extract the year. The application binds the date range as values. SQL calculates the total. Unrecognized filters or conflicting intents trigger clarification before execution.
+- **Revenue** uses the `invoices` view. For “paid revenue in 2024”, the CLI binds January 1, 2024 and January 1, 2025 as the inclusive start and exclusive end.
+- **MRR and churn** use the `accounts` view. Each ID contributes at most once at the reporting cutoff. Rankings use both views to pair net revenue with the latest CSAT.
+
+[Architecture decisions A1–A3](../specs/specification.md#architecture-decisions) explain the database, separate views and query controls.
 
 ## Where to change a rule
 
